@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiFetch } from '../api.js';
 
@@ -7,13 +7,14 @@ const TIME_SLOTS = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00
 const today = new Date().toISOString().slice(0, 10);
 
 export default function BookAppointmentPage() {
-  const { token } = useAuth();
+  const { token, logout } = useAuth();
   const navigate = useNavigate();
 
   const [doctors, setDoctors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [bookedNo, setBookedNo] = useState('');
 
   // Controlled form inputs
   const [doctorId, setDoctorId] = useState('');
@@ -21,10 +22,18 @@ export default function BookAppointmentPage() {
   const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0]);
   const [visitType, setVisitType] = useState('in-person');
 
+  function handleUnauthorized() {
+    logout();
+    navigate('/');
+  }
+
   useEffect(() => {
     apiFetch('/doctors', { token })
       .then(setDoctors)
-      .catch((err) => setError(err.message))
+      .catch((err) => {
+        if (err.status === 401) return handleUnauthorized();
+        setError(err.message);
+      })
       .finally(() => setLoading(false));
   }, [token]);
 
@@ -37,26 +46,37 @@ export default function BookAppointmentPage() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    setBookedNo('');
     setSubmitting(true);
     try {
-      await apiFetch('/appointments', {
+      const data = await apiFetch('/appointments', {
         method: 'POST',
         token,
         body: JSON.stringify({ doctorId, date, timeSlot, visitType }),
       });
-      navigate('/my-appointments');
+      const created = data.appointment ?? data;
+      setBookedNo(created.appointmentNo);
     } catch (err) {
-      setError(err.message);
+      if (err.status === 401) return handleUnauthorized();
+      setError(err.message); // e.g. "slot already taken" from the server
     } finally {
       setSubmitting(false);
     }
   }
 
-  if (loading) return <main className="page"><p>Loading doctors...</p></main>;
+  if (loading) return <main className="page"><p role="status">Loading doctors...</p></main>;
 
   return (
     <main className="page narrow">
       <h1>Book an appointment</h1>
+
+      {bookedNo && (
+        <p className="success" role="status">
+          Appointment booked. Your appointment number is <strong>{bookedNo}</strong>.{' '}
+          <Link to="/my-appointments">View my appointments</Link>
+        </p>
+      )}
+
       <form onSubmit={handleSubmit} className="form">
         <label>
           Doctor
@@ -98,7 +118,7 @@ export default function BookAppointmentPage() {
 
         <p className="fee">Payable fee: ₹{payableFee ?? '___'}</p>
 
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         <button className="btn" type="submit" disabled={submitting || !doctorId}>
           {submitting ? 'Booking...' : 'Book appointment'}
         </button>
