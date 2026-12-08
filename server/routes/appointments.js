@@ -1,0 +1,12 @@
+const router = require('express').Router();
+const authGuard = require('../middleware/authGuard');
+const authorize = require('../middleware/authorize');
+const validateAppointment = require('../middleware/validateAppointment');
+const ctrl = require('../controllers/appointmentController');
+
+router.post('/', authGuard, authorize('patient'), validateAppointment, ctrl.bookAppointment);
+router.get('/my', authGuard, authorize('patient'), ctrl.myAppointments);
+router.patch('/:id/cancel', authGuard, ctrl.cancelAppointment); // owner check is in the controller
+router.patch('/:id/status', authGuard, authorize('doctor'), ctrl.advanceStatus);
+
+module.exports = router;
